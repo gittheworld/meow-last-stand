@@ -22,6 +22,13 @@ def clear_scene():
 def mat(name, color, rough=0.6, metal=0.0, emit=None, emit_strength=0.0, alpha=1.0):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
+    if alpha < 1.0:
+        # glTF 匯出需要 BLEND 混合模式才會正確輸出透明
+        try:
+            m.blend_method = 'BLEND'
+            m.show_transparent_back = False
+        except Exception:
+            pass
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (*color, 1.0)
@@ -142,6 +149,19 @@ M['grass']  = mat("grass", (0.20, 0.45, 0.18), rough=0.95)
 M['wood']   = mat("wood", (0.45, 0.32, 0.18), rough=0.9)
 M['metal']  = mat("metal", (0.35, 0.36, 0.40), rough=0.45, metal=0.9)
 M['lampglow']=mat("lampglow", (1.0, 0.75, 0.40), rough=0.3, emit=(1.0,0.7,0.35), emit_strength=8.0)
+
+M['ghost_body']  = mat("ghost_body",  (0.55, 0.80, 0.85), rough=0.4,
+                       emit=(0.35, 0.70, 0.80), emit_strength=0.35, alpha=0.55)
+M['ghost_dog_eye']=mat("ghost_dog_eye",(1.0, 0.08, 0.08), rough=0.2, emit=(1.0, 0.10, 0.08), emit_strength=3.0)
+M['vamp_cape']   = mat("vamp_cape",   (0.10, 0.06, 0.12), rough=0.9)
+M['vamp_cape_in']= mat("vamp_cape_in",(0.45, 0.04, 0.07), rough=0.8)
+M['vamp_skin']   = mat("vamp_skin",   (0.85, 0.82, 0.90), rough=0.5)
+M['vamp_eye']    = mat("vamp_eye",    (1.0, 0.05, 0.05), rough=0.2, emit=(1.0, 0.05, 0.05), emit_strength=3.0)
+M['fang']        = mat("fang",        (0.98, 0.98, 0.95), rough=0.3)
+M['hair_black']  = mat("hair_black",  (0.05, 0.04, 0.08), rough=0.7)
+M['ghand']       = mat("ghost_hand_mat", (0.62, 0.52, 0.72), rough=0.6,
+                       emit=(0.45, 0.35, 0.60), emit_strength=0.25, alpha=0.7)
+M['hand_tip']    = mat("hand_tip",    (0.90, 0.92, 1.0), rough=0.2, emit=(0.90, 0.95, 1.0), emit_strength=2.5)
 
 # ============================================================
 # CAT HERO  (faces +Y)
@@ -372,9 +392,113 @@ def make_crate():
     export(R, "crate.glb")
 
 # ============================================================
+# GHOST DOG  鬼狗 (faces +Y)
+# ============================================================
+def make_ghost_dog():
+    clear_scene()
+    R = root_empty("GhostDogRoot")
+    body = sphere("body", (0, -0.05, 0.72), scale=(0.48, 1.05, 0.52))
+    setmat(body, M['ghost_body']); parent(body, R)
+    chest = sphere("chest", (0, 0.42, 0.78), scale=(0.46, 0.45, 0.46))
+    setmat(chest, M['ghost_body']); parent(chest, R)
+    head = sphere("head", (0, 0.82, 1.06), scale=(0.36, 0.36, 0.32))
+    setmat(head, M['ghost_body']); parent(head, R)
+    snout = cone("snout", (0, 1.12, 1.00), r=0.14, depth=0.42, verts=12,
+                 rot=(math.radians(-90), 0, 0))
+    setmat(snout, M['ghost_body']); parent(snout, R)
+    nose = sphere("nose", (0, 1.32, 1.02), scale=(0.06, 0.05, 0.05))
+    setmat(nose, M['eye_black']); parent(nose, R)
+    for sx, nm in ((-1, "ear_l"), (1, "ear_r")):
+        ear = cone(nm, (0.20*sx, 0.72, 1.38), r=0.12, depth=0.34, verts=4,
+                   rot=(math.radians(-8), math.radians(14*sx), math.radians(40)))
+        setmat(ear, M['ghost_body']); parent(ear, R)
+    for sx, nm in ((-1, "eye_l"), (1, "eye_r")):
+        e = sphere(nm, (0.15*sx, 1.08, 1.12), scale=(0.07, 0.05, 0.08))
+        setmat(e, M['ghost_dog_eye']); parent(e, R)
+    # 翹尾
+    tail = cone("tail", (0, -0.72, 1.05), r=0.09, depth=0.75, verts=8,
+                rot=(math.radians(28), 0, 0))
+    setmat(tail, M['ghost_body']); parent(tail, R)
+    tt = sphere("tail_tip", (0, -0.88, 1.38), scale=(0.10, 0.10, 0.12))
+    setmat(tt, M['ghost_body']); parent(tt, R)
+    # 四短腿
+    for lx, ly, nm in ((-0.24, 0.38, "leg_fl"), (0.24, 0.38, "leg_fr"),
+                       (-0.24, -0.42, "leg_bl"), (0.24, -0.42, "leg_br")):
+        leg = capsule(nm, (lx, ly, 0.30), radius=0.09, depth=0.42)
+        setmat(leg, M['ghost_body']); parent(leg, R)
+    export(R, "ghost_dog.glb")
+
+# ============================================================
+# VAMPIRE  吸血鬼 (faces +Y)
+# ============================================================
+def make_vampire():
+    clear_scene()
+    R = root_empty("VampireRoot")
+    cape = cone("cape", (0, -0.06, 1.00), r=0.92, depth=2.0, verts=20)
+    setmat(cape, M['vamp_cape']); parent(cape, R)
+    inner = box("cape_in", (0, 0.28, 1.15), scale=(0.5, 0.06, 1.3))
+    setmat(inner, M['vamp_cape_in']); parent(inner, R)
+    # 高領圓盤（立在頭後）
+    collar = capsule("collar", (0, -0.30, 1.95), radius=0.52, depth=0.07,
+                     rot=(math.radians(90), 0, 0))
+    setmat(collar, M['vamp_cape_in']); parent(collar, R)
+    head = sphere("head", (0, 0.12, 2.02), scale=(0.34, 0.36, 0.40))
+    setmat(head, M['vamp_skin']); parent(head, R)
+    peak = cone("peak", (0, 0.02, 2.36), r=0.14, depth=0.22, verts=4,
+                rot=(math.radians(180), 0, 0))
+    setmat(peak, M['hair_black']); parent(peak, R)
+    for sx, nm in ((-1, "eye_l"), (1, "eye_r")):
+        e = sphere(nm, (0.12*sx, 0.40, 2.06), scale=(0.06, 0.04, 0.06))
+        setmat(e, M['vamp_eye']); parent(e, R)
+    # 尖牙兩顆（向下）
+    for fx, nm in ((-0.09, "fang_l"), (0.09, "fang_r")):
+        f = cone(nm, (fx, 0.42, 1.86), r=0.035, depth=0.14, verts=8,
+                 rot=(math.radians(180), 0, 0))
+        setmat(f, M['fang']); parent(f, R)
+    # 細長手臂
+    for sx, nm in ((-1, "arm_l"), (1, "arm_r")):
+        up = capsule(nm, (0.42*sx, 0.28, 1.55), radius=0.055, depth=0.6,
+                     rot=(math.radians(70), 0, math.radians(10*sx)))
+        setmat(up, M['vamp_skin']); parent(up, R)
+        hnd = sphere(nm+"_hand", (0.46*sx, 0.62, 1.30), scale=(0.08, 0.10, 0.07))
+        setmat(hnd, M['vamp_skin']); parent(hnd, R)
+    export(R, "vampire.glb")
+
+# ============================================================
+# GHOST HAND  鬼手 (從土裡伸出的爪手, faces +Y)
+# ============================================================
+def make_ghost_hand():
+    clear_scene()
+    R = root_empty("HandRoot")
+    wrist = capsule("wrist", (0, 0, 0.28), radius=0.17, depth=0.55)
+    setmat(wrist, M['ghand']); parent(wrist, R)
+    palm = sphere("palm", (0, 0.02, 0.62), scale=(0.30, 0.26, 0.22))
+    setmat(palm, M['ghand']); parent(palm, R)
+    # 4 根彎曲手指（兩段微彎）+ 發白指尖
+    for i, fx in enumerate((-0.18, -0.06, 0.06, 0.18)):
+        s1 = capsule(f"f{i}_a", (fx, 0.04, 0.85), radius=0.05, depth=0.32,
+                     rot=(math.radians(12), 0, 0))
+        setmat(s1, M['ghand']); parent(s1, R)
+        s2 = capsule(f"f{i}_b", (fx, 0.16, 1.02), radius=0.042, depth=0.26,
+                     rot=(math.radians(60), 0, 0))
+        setmat(s2, M['ghand']); parent(s2, R)
+        tc = sphere(f"f{i}_tip", (fx, 0.27, 1.10), scale=(0.05, 0.05, 0.05))
+        setmat(tc, M['hand_tip']); parent(tc, R)
+    # 拇指
+    th = capsule("thumb", (0.28, 0.10, 0.66), radius=0.055, depth=0.30,
+                 rot=(math.radians(30), 0, math.radians(-50)))
+    setmat(th, M['ghand']); parent(th, R)
+    tth = sphere("thumb_tip", (0.36, 0.20, 0.80), scale=(0.05, 0.05, 0.05))
+    setmat(tth, M['hand_tip']); parent(tth, R)
+    export(R, "ghost_hand.glb")
+
+# ============================================================
 make_cat()
 make_zombie("walker", 'skin_walker', "zombie_walker.glb")
 make_zombie("runner", 'skin_runner', "zombie_runner.glb")
 make_zombie("brute",  'skin_brute',  "zombie_brute.glb")
+make_ghost_dog()
+make_vampire()
+make_ghost_hand()
 make_tree(); make_rock(); make_grass(); make_fence(); make_lamp(); make_crate()
 print("ALL DONE")

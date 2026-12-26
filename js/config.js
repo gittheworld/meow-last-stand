@@ -15,19 +15,19 @@ export const DIFFICULTIES = {
                desc: '黑色潮水。被碰到就是一個痛，只給極少回復。真貓限定。' },
 };
 
-// 每波：殭屍組成與數量基底
-// w=walker r=runner b=brute
+// 每波：敵人組成與數量基底
+// w=walker r=runner b=brute，其餘種類用全名 key
 export const WAVES = [
-  { comp: { w: 10 },          msg: '牠們聞到罐頭的氣味了…' },
-  { comp: { w: 14, r: 4 },    msg: '有幾隻跑得好快！' },
-  { comp: { w: 16, r: 8 },    msg: '左邊的草叢在動…' },
-  { comp: { w: 18, r: 10, b: 2 }, msg: '大块頭來了。' },
-  { comp: { w: 12, r: 8, b: 4, boss: 'boss_minor' }, msg: 'BOSS：暴走的金毛屍王！' },
-  { comp: { w: 22, r: 12 },   msg: '牠們從四面八來了！' },
-  { comp: { w: 20, r: 14, b: 5 }, msg: '守穩，避難所就在後面！' },
-  { comp: { w: 26, r: 16, b: 6 }, msg: '殭屍潮開始暴動…' },
-  { comp: { w: 28, r: 20, b: 8 }, msg: '最後衝刺了喵！' },
-  { comp: { w: 24, r: 18, b: 8, boss: 'boss_king' }, msg: 'BOSS：汪星殭屍之王降臨！！' },
+  { comp: { w: 20, r: 8 },     msg: '牠們聞到罐頭的氣味了…這次是整條街！' },
+  { comp: { w: 24, r: 12, wisp: 8 }, msg: '草叢間飄著大片橙色火光…鬼火自爆群！' },
+  { comp: { w: 24, r: 14, bat: 14 },  msg: '天上傳來翅膀的聲音…蝙蝠群遮住了月亮！' },
+  { comp: { w: 26, r: 14, wisp: 10, hand: 6 }, msg: '腳下的泥土到處在翻動…鬼手破土而出！' },
+  { comp: { w: 18, r: 14, b: 5, wisp: 10, boss: 'boss_minor' }, msg: 'BOSS：暴走的金毛屍王帶著鬼火來了！' },
+  { comp: { w: 30, r: 18, bat: 18, ghostdog: 8 }, msg: '犬哭聲由遠而近…幽靈犬群衝來了！' },
+  { comp: { w: 30, r: 18, hand: 8, ghostdog: 10, sprite: 8 }, msg: '粉紫色的光點在跳舞…打鬼妖精掉雙倍星屑！' },
+  { comp: { w: 34, r: 22, bat: 22, ghostdog: 10, wisp: 12 }, msg: '殭屍潮開始暴動…天空全暗了！' },
+  { comp: { w: 36, r: 24, ghostdog: 12, sprite: 12, hand: 8 }, msg: '最後衝刺了喵！四面八方的鬼影！' },
+  { comp: { w: 32, r: 20, b: 8, ghostdog: 10, sprite: 10, boss: 'boss_king' }, msg: 'BOSS：汪星殭屍之王率大軍降臨！！' },
 ];
 
 export const STORY = {
@@ -44,12 +44,20 @@ export const STORY = {
   },
 };
 
+// flyY=飛行高度 erratic/weave=飛行抖動 explode=接觸自爆 grab=破土抓取型
+// drain=吸血 life=存活秒數後消散 xpDrop=掉落星屑倍數
 export const ZOMBIE_TYPES = {
-  walker: { hp: 30,  dmg: 8,  spd: 2.2, xp: 1.0, r: 0.55, model: 'zombie_walker', scale: 1.0,  name: '步行屍' },
-  runner: { hp: 16,  dmg: 6,  spd: 4.6, xp: 1.2, r: 0.5,  model: 'zombie_runner', scale: 0.92, name: '奔襲屍' },
-  brute:  { hp: 120, dmg: 22, spd: 1.6, xp: 3.0, r: 0.9,  model: 'zombie_brute', scale: 1.35, name: '巨力屍' },
-  boss_minor: { hp: 900,  dmg: 30, spd: 1.9, xp: 40, r: 1.6, model: 'zombie_brute', scale: 2.4, name: '金毛屍王', boss: true, tint: 0xd8a24a },
-  boss_king:  { hp: 2600, dmg: 42, spd: 2.2, xp: 90, r: 2.0, model: 'zombie_brute', scale: 3.2, name: '汪星殭屍之王', boss: true, tint: 0xb04aff },
+  walker: { hp: 18,  dmg: 8,  spd: 2.2, xp: 1.0, r: 0.55, model: 'zombie_walker', scale: 1.0,  name: '步行屍' },
+  runner: { hp: 10,  dmg: 6,  spd: 4.6, xp: 1.2, r: 0.5,  model: 'zombie_runner', scale: 0.92, name: '奔襲屍' },
+  brute:  { hp: 75,  dmg: 22, spd: 1.6, xp: 3.0, r: 0.9,  model: 'zombie_brute', scale: 1.35, name: '巨力屍' },
+  wisp:     { hp: 9,   dmg: 12, spd: 4.0, xp: 1.2, r: 0.45, model: 'wisp', scale: 1.0, name: '鬼火', flyY: 1.6, explode: true },
+  bat:      { hp: 5,   dmg: 6,  spd: 6.0, xp: 0.8, r: 0.4,  model: 'bat',  scale: 1.0, name: '蝙蝠', flyY: 2.2, erratic: true },
+  sprite:   { hp: 16,  dmg: 8,  spd: 3.2, xp: 1.5, r: 0.45, model: 'sprite', scale: 1.0, name: '鬼妖精', flyY: 1.8, weave: true, xpDrop: 2 },
+  ghostdog: { hp: 14,  dmg: 10, spd: 5.2, xp: 1.3, r: 0.6,  model: 'ghost_dog', scale: 1.0, name: '鬼狗' },
+  hand:     { hp: 18,  dmg: 5,  spd: 0,   xp: 1.0, r: 0.55, model: 'ghost_hand', scale: 1.0, name: '鬼手', grab: true, life: 10 },
+  vampire:  { hp: 58,  dmg: 14, spd: 3.0, xp: 3.0, r: 0.6,  model: 'vampire', scale: 1.0, name: '吸血鬼', drain: true },
+  boss_minor: { hp: 700,  dmg: 30, spd: 1.9, xp: 40, r: 1.6, model: 'zombie_brute', scale: 2.4, name: '金毛屍王', boss: true, tint: 0xd8a24a },
+  boss_king:  { hp: 2000, dmg: 42, spd: 2.2, xp: 90, r: 2.0, model: 'zombie_brute', scale: 3.2, name: '汪星殭屍之王', boss: true, tint: 0xb04aff },
 };
 
 // ===== 武器 =====

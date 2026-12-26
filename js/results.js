@@ -84,26 +84,29 @@ export function drawResult(res) {
     ctx.fillStyle = '#f5f1ff'; ctx.font = '900 30px system-ui'; ctx.fillText(c[1], x + 16, y + 44);
   });
 
-  // ---- 殭屍擊殺分布 ----
+  // ---- 怪物擊殺分布（兩列排版，容納全部種類）----
   const bx = 56, by = 500;
   ctx.fillStyle = '#b9b0e0'; ctx.font = '800 17px system-ui';
-  ctx.fillText('🧟 殭屍擊殺分布', bx, by);
-  const types = ['walker', 'runner', 'brute', 'boss_minor', 'boss_king'];
+  ctx.fillText('🧟 怪物擊殺分布', bx, by);
+  const types = ['walker', 'runner', 'brute', 'wisp', 'bat', 'sprite',
+                 'ghostdog', 'hand', 'vampire', 'boss_minor', 'boss_king'];
   const maxK = Math.max(1, ...types.map(t => st.kills[t] || 0));
   types.forEach((t, i) => {
-    const k = st.kills[t] || 0, y = by + 34 + i * 30;
+    const col = i < 6 ? 0 : 1, row = i % 6;
+    const x = bx + col * 300, y = by + 30 + row * 26;
+    const k = st.kills[t] || 0;
     const isBoss = ZOMBIE_TYPES[t].boss;
-    ctx.fillStyle = '#8a81b5'; ctx.font = '600 15px system-ui';
-    ctx.fillText(ZOMBIE_TYPES[t].name, bx, y + 2);
-    const bw = 300, f = k / maxK;
-    ctx.fillStyle = '#ffffff10'; rrp(bx + 110, y, bw, 18, 9); ctx.fill();
+    ctx.fillStyle = '#8a81b5'; ctx.font = '600 13px system-ui';
+    ctx.fillText(ZOMBIE_TYPES[t].name, x, y + 2);
+    const bw = 130, f = k / maxK;
+    ctx.fillStyle = '#ffffff10'; rrp(x + 90, y, bw, 15, 7); ctx.fill();
     if (k > 0) {
-      const g2 = ctx.createLinearGradient(bx + 110, 0, bx + 110 + bw, 0);
+      const g2 = ctx.createLinearGradient(x + 90, 0, x + 90 + bw, 0);
       g2.addColorStop(0, isBoss ? '#b04aff' : '#76d94a'); g2.addColorStop(1, isBoss ? '#ff7ab8' : '#c8ff8a');
-      ctx.fillStyle = g2; rrp(bx + 110, y, Math.max(18, bw * f), 18, 9); ctx.fill();
+      ctx.fillStyle = g2; rrp(x + 90, y, Math.max(14, bw * f), 15, 7); ctx.fill();
     }
-    ctx.fillStyle = '#f5f1ff'; ctx.font = '800 15px system-ui';
-    ctx.fillText(String(k), bx + 118 + bw, y + 1);
+    ctx.fillStyle = '#f5f1ff'; ctx.font = '800 13px system-ui';
+    ctx.fillText(String(k), x + 98 + bw, y + 1);
   });
 
   // ---- 構築（武器+被動）----
