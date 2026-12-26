@@ -24,10 +24,10 @@ export const WAVES = [
   { comp: { w: 26, r: 14, wisp: 10, hand: 6 }, msg: '腳下的泥土到處在翻動…鬼手破土而出！' },
   { comp: { w: 18, r: 14, b: 5, wisp: 10, boss: 'boss_minor' }, msg: 'BOSS：暴走的金毛屍王帶著鬼火來了！' },
   { comp: { w: 30, r: 18, bat: 18, ghostdog: 8 }, msg: '犬哭聲由遠而近…幽靈犬群衝來了！' },
-  { comp: { w: 30, r: 18, hand: 8, ghostdog: 10, sprite: 8 }, msg: '粉紫色的光點在跳舞…打鬼妖精掉雙倍星屑！' },
+  { comp: { w: 30, r: 18, hand: 8, ghostdog: 10, sprite: 8, vampire: 3 }, msg: '粉紫光點中飄著斗篷身影…吸血鬼會吸血，別讓牠咬到！' },
   { comp: { w: 34, r: 22, bat: 22, ghostdog: 10, wisp: 12 }, msg: '殭屍潮開始暴動…天空全暗了！' },
   { comp: { w: 36, r: 24, ghostdog: 12, sprite: 12, hand: 8 }, msg: '最後衝刺了喵！四面八方的鬼影！' },
-  { comp: { w: 32, r: 20, b: 8, ghostdog: 10, sprite: 10, boss: 'boss_king' }, msg: 'BOSS：汪星殭屍之王率大軍降臨！！' },
+  { comp: { w: 32, r: 20, b: 8, ghostdog: 10, sprite: 10, vampire: 5, boss: 'boss_king' }, msg: 'BOSS：汪星殭屍之王率大軍降臨！！' },
 ];
 
 export const STORY = {
