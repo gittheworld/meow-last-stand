@@ -176,6 +176,7 @@ export class Game {
 
   async loadAssets(onProgress) {
     const files = ['cat', 'zombie_walker', 'zombie_runner', 'zombie_brute',
+                   'ghost_dog', 'vampire', 'ghost_hand',
                    'tree', 'rock', 'grass', 'fence', 'lamp', 'crate'];
     const loader = new GLTFLoader();
     let done = 0;
@@ -187,7 +188,42 @@ export class Game {
       this.models[f] = root;
       onProgress(++done / files.length, f);
     }
+    this._buildProcMonsters();
     this._buildProps();
+  }
+
+  // 程序化飛行怪：鬼火 / 蝙蝠 / 鬼妖精
+  _buildProcMonsters() {
+    const glow = (c, e, i) => new THREE.MeshStandardMaterial({ color: c, emissive: e, emissiveIntensity: i, roughness: 0.4 });
+    const wisp = new THREE.Group();
+    wisp.add(new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), glow(0xffb347, 0xff7a1a, 1.4)));
+    const wcore = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
+    wisp.add(wcore);
+    this.models.wisp = wisp;
+    const bat = new THREE.Group();
+    const dark = new THREE.MeshStandardMaterial({ color: 0x241a2e, roughness: 0.85 });
+    const bb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), dark);
+    bb.scale.set(1, 1, 1.3); bat.add(bb);
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x1a1224, roughness: 0.9 }));
+      wing.position.set(sx * 0.42, 0.02, 0);
+      wing.name = sx < 0 ? 'wing_l' : 'wing_r';
+      bat.add(wing);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), dark);
+      ear.position.set(sx * 0.12, 0.18, 0.1); bat.add(ear);
+    }
+    const eyem = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff2020, emissiveIntensity: 2 });
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyem);
+      e.position.set(sx * 0.09, 0.03, 0.3); bat.add(e);
+    }
+    this.models.bat = bat;
+    const sp = new THREE.Group();
+    sp.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), glow(0xff8ae2, 0xd050ff, 1.3)));
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 8, 24), glow(0xffc0f0, 0xff60d0, 1.6));
+    halo.rotation.x = Math.PI / 2; halo.name = 'halo'; sp.add(halo);
+    this.models.sprite = sp;
   }
 
   _buildProps() {
@@ -294,9 +330,21 @@ export class Game {
   _acquireZombie(typeKey) {
     const pool = this.pools[typeKey];
     let obj = pool.free.pop();
-    if (!obj) {
+    const fresh = !obj;
+    if (fresh) {
       obj = pool.proto.clone(true);
       this.mobGroup.add(obj);
+    }
+    if (typeKey === 'hand') {
+      // 鬼手需要每隻獨立材質才能單獨淡出
+      obj.traverse(o => {
+        if (!o.isMesh) return;
+        if (!obj.userData.matsCloned) o.material = o.material.clone();
+        if (o.userData.baseOpacity === undefined) o.userData.baseOpacity = o.material.opacity;
+        o.material.transparent = true;
+        o.material.opacity = o.userData.baseOpacity;
+      });
+      obj.userData.matsCloned = 1;
     }
     obj.visible = true;
     return obj;
@@ -322,9 +370,22 @@ export class Game {
       r: t.r * t.scale, xp: t.xp, kb: new THREE.Vector3(),
       hitT: 0, flashT: 0, anim: Math.random() * 7, dieT: 0,
       burnT: 0, burnDps: 0, burnAcc: 0, bladeT: 0,
+      fly: !!t.flyY, flyY: t.flyY || 0,
+      erratic: !!t.erratic, weave: !!t.weave, explode: !!t.explode,
+      grab: !!t.grab, drain: !!t.drain, xpDrop: t.xpDrop || 1,
+      lifeT: t.life || 0, enraged: false,
       summonT: typeKey === 'boss_minor' ? 4 : 0,
       chargeT: typeKey === 'boss_king' ? rand(3, 5) : 0, charging: 0,
     };
+    // 鬼手特殊出生：直接在貓周圍 4-8 單位破土
+    if (t.grab && this.player) {
+      const pp = this.player.pos;
+      const a2 = Math.random() * Math.PI * 2, r2 = rand(4, 8);
+      z.pos.set(pp.x + Math.cos(a2) * r2, 0, pp.z + Math.sin(a2) * r2);
+      if (z.pos.length() > ARENA_R - 1) z.pos.setLength(ARENA_R - 1);
+      this._ring(z.pos.x, z.pos.z, 0xb090ff, 1.8);
+      this._emit(z.pos.x, 0.25, z.pos.z, 0x8a7355, 14, 3.5, 0.6, 0.35);
+    }
     this.zombies.push(z);
     this.pools[typeKey].busy.push(obj);
     if (t.boss) this.ui.onBoss?.(z);
@@ -399,7 +460,11 @@ export class Game {
     // ---- 玩家移動 ----
     const mv = V.set(this.input.mx, 0, this.input.my);
     if (mv.lengthSq() > 1) mv.normalize();
-    const speed = p.moveSpeed * (p.dashT > 0 ? 3.4 : 1);
+    // 鬼手抓取範圍減速
+    let grabbed = false;
+    for (const z of this.zombies)
+      if (z.grab && Math.hypot(z.pos.x - p.pos.x, z.pos.z - p.pos.z) < 1.8) { grabbed = true; break; }
+    const speed = p.moveSpeed * (p.dashT > 0 ? 3.4 : 1) * (grabbed ? 0.55 : 1);
     p.vel.lerp(mv.multiplyScalar(speed), 1 - Math.pow(0.0001, dt));
     p.pos.addScaledVector(p.vel, dt);
     const pr = p.pos.length();
@@ -616,12 +681,28 @@ export class Game {
       const dx = this.player.pos.x - z.pos.x, dz = this.player.pos.z - z.pos.z;
       o.rotation.y = Math.atan2(dx, dz) + Math.PI;
       z.anim += dt * (z.spd * 1.6 + 2);
-      o.position.y = Math.abs(Math.sin(z.anim)) * 0.08 * (z.type === 'runner' ? 1.6 : 1);
+      if (z.fly) {
+        // 飛行單位：懸浮在 flyY 高度並小幅上下浮動
+        o.position.y = z.flyY + Math.sin(z.anim * (z.erratic ? 4 : 2.4)) * (z.erratic ? 0.35 : 0.15);
+      } else {
+        o.position.y = Math.abs(Math.sin(z.anim)) * 0.08 * (z.type === 'runner' ? 1.6 : 1);
+      }
       o.rotation.z = Math.sin(z.anim * 0.7) * 0.07;
       if (z.flashT > 0) {
         z.flashT -= dt;
         o.scale.setScalar(ZOMBIE_TYPES[z.type].scale * (1 + z.flashT * 0.9));
+      } else if (z.type === 'wisp') {
+        o.scale.setScalar(ZOMBIE_TYPES[z.type].scale * (1 + Math.sin(z.anim * 10) * 0.12));
       } else o.scale.setScalar(ZOMBIE_TYPES[z.type].scale);
+      if (z.type === 'bat') { // 翅膀撲動
+        const f = Math.sin(performance.now() / 45) * 0.9;
+        const wl = o.getObjectByName('wing_l'), wr = o.getObjectByName('wing_r');
+        if (wl) wl.rotation.z = f + 0.25;
+        if (wr) wr.rotation.z = -f - 0.25;
+      } else if (z.type === 'sprite') {
+        const h = o.getObjectByName('halo');
+        if (h) h.rotation.x = Math.PI / 2 + Math.sin(performance.now() / 500 + z.anim) * 0.4;
+      }
     }
   }
 
@@ -636,6 +717,7 @@ export class Game {
       for (let j = 0; j < zs.length; j++) {
         if (j === i) continue;
         const o = zs[j];
+        if (z.fly || o.fly) continue; // 飛行單位不参与推擠分離
         const dx = z.pos.x - o.pos.x, dz = z.pos.z - o.pos.z;
         const dd = dx * dx + dz * dz, minD = (z.r + o.r) * 0.9;
         if (dd < minD * minD && dd > 0.0001) {
@@ -675,16 +757,57 @@ export class Game {
       toP.normalize();
       const chase = z.charging > 0 ? 0 : 1;
       z.pos.addScaledVector(toP, z.spd * chase * dt);
-      z.pos.x += (sep.x * 6 + z.kb.x) * dt;
-      z.pos.z += (sep.z * 6 + z.kb.z) * dt;
-      z.kb.multiplyScalar(Math.pow(0.02, dt));
+      // 飛行抖動：蝙蝠 erratic 大幅、鬼妖精 weave 橫向擺動
+      if (z.erratic || z.weave) {
+        const amp = z.erratic ? 3.5 : 2.2, fq = z.erratic ? 7 : 3;
+        const wob = Math.sin(this.stats.time * fq + z.anim * 2) * amp;
+        z.pos.x += -toP.z * wob * dt;
+        z.pos.z += toP.x * wob * dt;
+      }
+      if (!z.grab) { // 鬼手固定不動，不被推擠/擊退
+        z.pos.x += (sep.x * 6 + z.kb.x) * dt;
+        z.pos.z += (sep.z * 6 + z.kb.z) * dt;
+        z.kb.multiplyScalar(Math.pow(0.02, dt));
+      }
       const rr = z.pos.length();
       if (rr > ARENA_R + 12) z.pos.setLength(ARENA_R + 12);
-      // 接觸傷害
+      // 接觸傷害（dist 為 xz 平面距離，飛行單位也能打到貓）
       z.hitT -= dt;
       if (dist < z.r + 0.9 && z.hitT <= 0 && p.invuln <= 0 && p.dashT <= 0) {
         z.hitT = 0.85;
-        this._hurtPlayer(z.dmg);
+        if (z.explode) {
+          // 鬼火自爆：2.5 半徑 AoE 1.5x 傷害，自己死亡
+          this._ring(z.pos.x, z.pos.z, 0xffa030, 2.5);
+          this._emit(z.pos.x, 1, z.pos.z, 0xffa030, 16, 8, 0.5, 0.5);
+          this.shake = Math.max(this.shake, 0.3);
+          if (dist < 2.5) this._hurtPlayer(z.dmg * 1.5);
+          this._killZombie(z, i);
+          continue;
+        }
+        const dealt = this._hurtPlayer(z.dmg);
+        if (z.drain && dealt > 0) { // 吸血鬼吸血
+          const heal = dealt * 0.3;
+          z.hp = Math.min(z.maxHp, z.hp + heal);
+          this._dmgNum(z.pos.x, z.pos.y + z.r + 0.6, z.pos.z, '+' + Math.round(heal), '#7dff6e');
+        }
+      }
+      // 吸血鬼半血暴怒加速（只觸發一次）
+      if (z.drain && !z.enraged && z.hp < z.maxHp * 0.5) {
+        z.enraged = true; z.spd *= 1.5;
+        this._dmgNum(z.pos.x, z.pos.y + z.r + 0.6, z.pos.z, '狂暴!', '#ff5d3d');
+      }
+      // 鬼手存活計時：剩 2 秒淡出，歸零靜默消散（不算擊殺）
+      if (z.grab && z.lifeT > 0) {
+        z.lifeT -= dt;
+        if (z.lifeT <= 2) {
+          const k = Math.max(0, z.lifeT / 2);
+          z.obj.traverse(o => { if (o.isMesh) o.material.opacity = (o.userData.baseOpacity ?? 0.7) * k; });
+        }
+        if (z.lifeT <= 0) {
+          this.zombies.splice(i, 1);
+          this._releaseZombie(z);
+          continue;
+        }
       }
       // 燃燒持續傷害
       if (z.burnT > 0) {
@@ -743,8 +866,8 @@ export class Game {
     st.maxCombo = Math.max(st.maxCombo, st.combo);
     this._emit(z.pos.x, 0.8, z.pos.z, 0x76d94a, z.boss ? 30 : 8, z.boss ? 10 : 6, 0.6, z.boss ? 1 : 0.4);
     if (z.boss) { this._ring(z.pos.x, z.pos.z, 0xb04aff, 8, 0.7); this.shake = Math.max(this.shake, 0.5); }
-    // 掉落星屑
-    const n = z.boss ? 12 : 1;
+    // 掉落星屑（鬼妖精雙倍）
+    const n = z.boss ? 12 : (z.xpDrop || 1);
     for (let k = 0; k < n; k++) this._dropOrb(z.pos, z.xp * this.diff.xp * this.player.xpGain / n);
   }
 
@@ -776,6 +899,7 @@ export class Game {
         this._endRun(false);
       }
     }
+    return real;
   }
 
   // ================= 武器發射 =================
@@ -992,8 +1116,8 @@ export class Game {
     } else if (this.waveState === 'spawning') {
       this.spawnT -= dt;
       if (this.spawnT <= 0 && this.waveQueue.length) {
-        this.spawnT = rand(0.25, 0.7) / this.diff.rate * Math.max(0.35, 1 - w * 0.04);
-        this._spawnZombie(this.waveQueue.pop());
+        this.spawnT = rand(0.12, 0.35) / this.diff.rate * Math.max(0.35, 1 - w * 0.04);
+        if (this.zombies.length < 150) this._spawnZombie(this.waveQueue.pop()); // 同時存活上限 150
       }
       if (!this.waveQueue.length && !this.zombies.length) {
         this.waveState = 'intermission';
