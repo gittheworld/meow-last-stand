@@ -244,6 +244,7 @@ export class Game {
       moveSpeed: 7.5, atkSpeed: 1, regen: 0, crit: 0.05, critDmg: 1.5,
       pickupR: 3.2, dashCd: 4, dashT: 0, dashCdT: 0, spinCd: 6, spinCdT: 0, spinT: 0,
       armor: 0, leech: 0, thorns: 0, thornsT: 0, xpGain: 1,
+      meow: 0, meowT: 0, burn: 0, execute: 0,
       invuln: 0, revived: false,
       weapons: {}, passives: {},
       aim: new THREE.Vector3(0, 0, 1),
@@ -320,6 +321,7 @@ export class Game {
       dmg: t.dmg * this.diff.dmg, spd: t.spd * this.diff.spd,
       r: t.r * t.scale, xp: t.xp, kb: new THREE.Vector3(),
       hitT: 0, flashT: 0, anim: Math.random() * 7, dieT: 0,
+      burnT: 0, burnDps: 0, burnAcc: 0, bladeT: 0,
       summonT: typeKey === 'boss_minor' ? 4 : 0,
       chargeT: typeKey === 'boss_king' ? rand(3, 5) : 0, charging: 0,
     };
@@ -465,6 +467,21 @@ export class Game {
           if (z.pos.distanceTo(p.pos) < 9) this._hitZombie(z, 10 * p.thorns + p.level * 2, true, 0x59d8ff);
       }
     }
+    // 怒喵音波
+    if (p.meow > 0) {
+      p.meowT -= dt;
+      if (p.meowT <= 0) {
+        p.meowT = Math.max(2.5, 6 - 0.5 * p.meow);
+        this._ring(p.pos.x, p.pos.z, 0xffe066, 8);
+        const md = (25 + p.level * 4) * Math.pow(1.4, p.meow - 1);
+        for (const z of this.zombies)
+          if (z.pos.distanceTo(p.pos) < 8) {
+            this._hitZombie(z, md, true, 0xffe066);
+            z.kb.addScaledVector(V.subVectors(z.pos, p.pos).setY(0).normalize(), 14);
+          }
+        this.shake = Math.max(this.shake, 0.18);
+      }
+    }
     // 回復
     if (p.regen > 0) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
 
@@ -595,7 +612,9 @@ export class Game {
     for (const z of this.zombies) {
       const o = z.obj;
       o.position.copy(z.pos);
-      o.lookAt(z.pos.x + (this.player.pos.x - z.pos.x), 0, z.pos.z + (this.player.pos.z - z.pos.z));
+      // glTF 模型正面為 -Z，lookAt 會把 +Z 指向目標導致背對玩家，改用 yaw 計算
+      const dx = this.player.pos.x - z.pos.x, dz = this.player.pos.z - z.pos.z;
+      o.rotation.y = Math.atan2(dx, dz) + Math.PI;
       z.anim += dt * (z.spd * 1.6 + 2);
       o.position.y = Math.abs(Math.sin(z.anim)) * 0.08 * (z.type === 'runner' ? 1.6 : 1);
       o.rotation.z = Math.sin(z.anim * 0.7) * 0.07;
@@ -667,6 +686,19 @@ export class Game {
         z.hitT = 0.85;
         this._hurtPlayer(z.dmg);
       }
+      // 燃燒持續傷害
+      if (z.burnT > 0) {
+        z.burnT -= dt;
+        const bd = z.burnDps * dt;
+        z.hp -= bd; this.stats.dmgDealt += bd;
+        z.burnAcc += bd;
+        if (z.burnAcc >= 4) {
+          this._dmgNum(z.pos.x, z.pos.y + z.r, z.pos.z, Math.round(z.burnAcc), '#7dff6e');
+          z.burnAcc = 0;
+        }
+        if (Math.random() < dt * 8) this._emit(z.pos.x, rand(0.4, 1.2), z.pos.z, 0xff8a3d, 1, 1.5, 0.4, 0.2, 2);
+        if (p.execute > 0 && z.hp > 0 && z.hp < z.maxHp * (0.12 + 0.04 * (p.execute - 1))) z.hp = 0;
+      }
       // 死亡
       if (z.hp <= 0) this._killZombie(z, i);
     }
@@ -685,6 +717,17 @@ export class Game {
     this._emit(z.pos.x, 1, z.pos.z, z.boss ? 0xb04aff : 0x76d94a, isCrit ? 10 : 4, 5, 0.35, 0.35);
     this._dmgNum(z.pos.x, z.pos.y + z.r, z.pos.z,
       (isCrit ? '💢' : '') + Math.round(real), isCrit ? '#ffd23d' : '#ffffff');
+    // 灼熱抓痕：附加燃燒（3 秒持續傷害）
+    if (p.burn > 0) {
+      z.burnDps = real * (0.4 + 0.15 * (p.burn - 1)) / 3;
+      z.burnT = 3;
+    }
+    // 致命咬喉：低血量直接處決
+    if (p.execute > 0 && z.hp > 0 && z.hp < z.maxHp * (0.12 + 0.04 * (p.execute - 1))) {
+      z.hp = 0;
+      this._dmgNum(z.pos.x, z.pos.y + z.r + 0.7, z.pos.z, '⚔️處決', '#ff5d3d');
+      this._emit(z.pos.x, 1, z.pos.z, 0xff5d3d, 8, 6, 0.4, 0.4);
+    }
   }
 
   _killZombie(z, idx) {
@@ -775,7 +818,37 @@ export class Game {
         this.projectiles.push({ kind: 'tuna', pos: start.clone(), vel: d.multiplyScalar(s.speed * 0.5),
           dmg: s.dmg, speed: s.speed, boom: s.boom || 0, life: 4, r: 0.3, homing: true });
       }
+    } else if (wid === 'blade') {
+      const n = Math.min(3, s.count);
+      for (let i = 0; i < n; i++) {
+        const d = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (i - (n - 1) / 2) * 0.5);
+        this.projectiles.push({ kind: 'blade', pos: start.clone(), vel: d.multiplyScalar(s.speed),
+          speed: s.speed, dmg: s.dmg, r: s.radius, range: 14, traveled: 0, phase: 'out', life: 8 });
+      }
+    } else if (wid === 'meteor') {
+      const spots = this._densestSpots(Math.min(2, s.count), 6);
+      for (const tp of spots) {
+        this._ring(tp.x, tp.z, 0xff4040, s.radius, 0.8);
+        this.projectiles.push({ kind: 'meteor', phase: 'warn', warnT: 0.8,
+          pos: new THREE.Vector3(tp.x, 18, tp.z), dmg: s.dmg, radius: s.radius, life: 6 });
+      }
     }
+  }
+
+  // 找殭屍最密集的地面點（半徑 R 內最多殭屍的殭屍位置），取 n 個且彼此距離 > 3
+  _densestSpots(n, R) {
+    const zs = this.zombies;
+    const scored = zs.map(z => {
+      let c = 0;
+      for (const o of zs) if (o.pos.distanceTo(z.pos) < R) c++;
+      return { pos: z.pos, c };
+    }).sort((a, b) => b.c - a.c);
+    const out = [];
+    for (const s of scored) {
+      if (out.every(o => o.distanceTo(s.pos) > 3)) out.push(s.pos.clone());
+      if (out.length >= n) break;
+    }
+    return out;
   }
 
   _updateProjectiles(dt) {
@@ -783,7 +856,51 @@ export class Game {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       pr.life -= dt;
-      if (pr.kind === 'mortar') {
+      if (pr.kind === 'meteor') {
+        if (pr.phase === 'warn') {
+          pr.warnT -= dt;
+          if (pr.warnT <= 0) pr.phase = 'fall';
+          if (pr.life <= 0) this._removeProj(i);
+          continue;
+        }
+        pr.pos.y -= 34 * dt;
+        if (Math.random() < dt * 30) this._emit(pr.pos.x, pr.pos.y, pr.pos.z, 0xff8a3d, 1, 2, 0.35, 0.4, 1);
+        if (pr.pos.y <= 0.5 || pr.life <= 0) {
+          this._ring(pr.pos.x, pr.pos.z, 0xff8a3d, pr.radius * 1.1);
+          this._emit(pr.pos.x, 0.5, pr.pos.z, 0xff8a3d, 16, 8, 0.6, 0.6);
+          this._emit(pr.pos.x, 0.8, pr.pos.z, 0x8a7355, 10, 5, 0.7, 0.5);
+          this.shake = Math.max(this.shake, 0.3);
+          for (const z of this.zombies) {
+            const d = z.pos.distanceTo(V.set(pr.pos.x, 0, pr.pos.z));
+            if (d < pr.radius + z.r) this._hitZombie(z, pr.dmg, false, 0xff8a3d);
+          }
+          this._removeProj(i); continue;
+        }
+      } else if (pr.kind === 'blade') {
+        if (pr.phase === 'out') {
+          pr.pos.addScaledVector(pr.vel, dt);
+          pr.traveled += pr.speed * dt;
+          if (pr.traveled >= pr.range) pr.phase = 'back';
+        } else {
+          const want = V.subVectors(p.pos.clone().setY(pr.pos.y), pr.pos);
+          if (want.length() < 1) {
+            this._emit(pr.pos.x, pr.pos.y, pr.pos.z, 0x5effc0, 3, 2, 0.25, 0.25);
+            this._removeProj(i); continue;
+          }
+          want.setLength(pr.speed);
+          pr.vel.lerp(want, 1 - Math.pow(0.001, dt));
+          pr.pos.addScaledVector(pr.vel, dt);
+        }
+        // 去程與回程路徑命中（同一殭屍 0.15 秒內不重複受擊）
+        for (const z of this.zombies) {
+          const d = pr.pos.distanceTo(V2.set(z.pos.x, pr.pos.y, z.pos.z));
+          if (d < z.r + pr.r && this.stats.time >= (z.bladeT || 0)) {
+            z.bladeT = this.stats.time + 0.15;
+            this._hitZombie(z, pr.dmg, false, 0x5effc0);
+          }
+        }
+        if (pr.pos.length() > ARENA_R + 8 || pr.life <= 0) { this._removeProj(i); continue; }
+      } else if (pr.kind === 'mortar') {
         pr.pos.addScaledVector(pr.vel, dt);
         pr.vy -= 22 * dt; pr.pos.y += pr.vy * dt;
         if (pr.pos.y <= 0.4 || pr.pos.length() > ARENA_R + 6) {
@@ -821,19 +938,32 @@ export class Game {
       }
       // 視覺
       if (!pr.mesh) {
-        const color = pr.kind === 'yarn' ? 0xff8fb3 : pr.kind === 'tuna' ? 0xffb84d : 0x9dff6e;
-        const geo = pr.kind === 'yarn'
-          ? new THREE.SphereGeometry(pr.r, 12, 10)
-          : new THREE.IcosahedronGeometry(pr.r, 1);
-        const mat = pr.kind === 'yarn'
-          ? new THREE.MeshStandardMaterial({ map: this._yarnTex, roughness: 0.8 })
-          : new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5, roughness: 0.6 });
+        let geo, mat;
+        if (pr.kind === 'blade') {
+          geo = new THREE.CylinderGeometry(0.5, 0.5, 0.08, 24);
+          mat = new THREE.MeshStandardMaterial({ color: 0x5effc0, emissive: 0x2fe8a8,
+            emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.5 });
+        } else if (pr.kind === 'meteor') {
+          geo = new THREE.SphereGeometry(0.6, 14, 12);
+          mat = new THREE.MeshStandardMaterial({ color: 0x6b5a44, emissive: 0xff7722,
+            emissiveIntensity: 0.8, roughness: 0.9 });
+        } else {
+          const color = pr.kind === 'yarn' ? 0xff8fb3 : pr.kind === 'tuna' ? 0xffb84d : 0x9dff6e;
+          geo = pr.kind === 'yarn'
+            ? new THREE.SphereGeometry(pr.r, 12, 10)
+            : new THREE.IcosahedronGeometry(pr.r, 1);
+          mat = pr.kind === 'yarn'
+            ? new THREE.MeshStandardMaterial({ map: this._yarnTex, roughness: 0.8 })
+            : new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5, roughness: 0.6 });
+        }
         pr.mesh = new THREE.Mesh(geo, mat);
         pr.mesh.castShadow = true;
+        if (pr.kind === 'blade') pr.mesh.scale.set(pr.r / 0.9, 1, pr.r / 0.9);
         this.projGroup.add(pr.mesh);
       }
       pr.mesh.position.copy(pr.pos);
-      pr.mesh.rotation.x += dt * 9; pr.mesh.rotation.y += dt * 7;
+      if (pr.kind === 'blade') pr.mesh.rotation.y += dt * 22;
+      else { pr.mesh.rotation.x += dt * 9; pr.mesh.rotation.y += dt * 7; }
       if (pr.kind === 'tuna' && Math.random() < 0.5)
         this._emit(pr.pos.x, pr.pos.y, pr.pos.z, 0xffb84d, 1, 1, 0.25, 0.2, 0.5);
     }
