@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14102a">
+<meta name="description" content="喵星最後防線 — 操縱橘貓麻糬，用升級與技能撐過四面八方的殭屍潮！">
+<title>喵星最後防線 · Meow Last Stand</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- ============ LOADING ============ -->
+<div id="loading" class="screen show">
+  <div class="load-inner">
+    <div class="paw-spin">🐾</div>
+    <h1 class="game-title">喵星最後防線</h1>
+    <p class="sub">Meow Last Stand</p>
+    <div class="load-bar"><div id="load-fill"></div></div>
+    <p id="load-text" class="load-text">載入模型中…</p>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen">
+  <div class="menu-inner">
+    <h1 class="game-title big">喵星最後防線</h1>
+    <p class="tagline">🧟 汪星病毒爆發，只有橘貓遊俠「麻糬」能守住貓貓避難所 🧟</p>
+    <div class="diff-row" id="diff-row">
+      <button class="diff-btn" data-diff="easy"><span class="d-ico">🌱</span><b>輕鬆</b><i>Easy</i></button>
+      <button class="diff-btn sel" data-diff="normal"><span class="d-ico">⚔️</span><b>普通</b><i>Normal</i></button>
+      <button class="diff-btn" data-diff="hard"><span class="d-ico">🔥</span><b>困難</b><i>Hard</i></button>
+      <button class="diff-btn" data-diff="nightmare"><span class="d-ico">💀</span><b>噩夢</b><i>Nightmare</i></button>
+    </div>
+    <p id="diff-desc" class="diff-desc">標準難度：殭屍潮適中，適合初次上貓。</p>
+    <button id="btn-start" class="cta">▶ 開始劇情模式</button>
+    <div class="row-small">
+      <button id="btn-help" class="ghost">📖 玩法說明</button>
+      <button id="btn-quality" class="ghost">✨ 畫質：自動</button>
+    </div>
+    <p class="credit">Three.js × Blender 建模 · 手機 / 電腦皆可玩</p>
+  </div>
+</div>
+
+<!-- ============ STORY ============ -->
+<div id="story" class="screen">
+  <div class="story-card">
+    <div id="story-chapter" class="chapter-tag"></div>
+    <p id="story-text" class="story-text"></p>
+    <button id="btn-story-next" class="cta">繼續 ▶</button>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="hp-wrap">
+      <div class="hp-bar"><div id="hp-fill"></div><span id="hp-text"></span></div>
+      <div class="xp-bar"><div id="xp-fill"></div><span id="lv-text">Lv.1</span></div>
+    </div>
+    <div class="hud-center">
+      <div id="wave-text">第 1 / 10 波</div>
+      <div id="wave-sub" class="wave-sub">殭屍湧現中…</div>
+    </div>
+    <div class="hud-right">
+      <div>⏱ <span id="time-text">0:00</span></div>
+      <div>💀 <span id="kill-text">0</span></div>
+      <button id="btn-pause" class="icon-btn">⏸</button>
+    </div>
+  </div>
+  <div id="boss-bar-wrap" class="hidden"><span id="boss-name"></span><div class="boss-bar"><div id="boss-fill"></div></div></div>
+  <div id="banner"></div>
+  <div id="toasts"></div>
+  <!-- touch controls -->
+  <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+  <div id="btn-zone">
+    <button id="btn-dash" class="skill-btn"><span>💨</span><i class="cd"></i></button>
+    <button id="btn-spin" class="skill-btn"><span>🌀</span><i class="cd"></i></button>
+  </div>
+</div>
+
+<!-- ============ LEVEL UP ============ -->
+<div id="levelup" class="screen">
+  <div class="lu-inner">
+    <h2 class="lu-title">⬆️ 升級！選擇一項強化</h2>
+    <div id="lu-cards" class="lu-cards"></div>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pause" class="screen">
+  <div class="pause-card">
+    <h2>⏸ 暫停</h2>
+    <button id="btn-resume" class="cta">繼續遊戲</button>
+    <button id="btn-quit" class="ghost">回到主選單</button>
+  </div>
+</div>
+
+<!-- ============ RESULT ============ -->
+<div id="result" class="screen">
+  <div class="result-inner">
+    <h2 id="result-title"></h2>
+    <p id="result-sub" class="result-sub"></p>
+    <img id="result-img" alt="成績單">
+    <div class="row-small">
+      <button id="btn-download" class="cta">⬇️ 下載成績圖</button>
+      <button id="btn-share" class="ghost">📤 分享</button>
+    </div>
+    <div class="row-small">
+      <button id="btn-retry" class="ghost">🔁 再玩一次</button>
+      <button id="btn-menu" class="ghost">🏠 主選單</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HELP ============ -->
+<div id="help" class="screen">
+  <div class="help-card">
+    <h2>📖 玩法說明</h2>
+    <div class="help-grid">
+      <div><b>💻 電腦</b><br>WASD / 方向鍵 移動<br>自動瞄準射擊<br><b>空白鍵</b> 貓衝刺（無敵幀）<br><b>E</b> 迴旋尾巴（範圍擊退）</div>
+      <div><b>📱 手機</b><br>左側搖桿 移動<br>自動瞄準射擊<br>右下 💨 衝刺・🌀 迴旋尾巴</div>
+      <div><b>⬆️ 成長</b><br>击杀掉落 ⭐ 經驗星屑<br>升級時三选一強化<br>武器＋被動自由搭配</div>
+      <div><b>🏆 目標</b><br>撐過 10 波殭屍潮<br>第 5、10 波有 BOSS<br>結算生成成績圖</div>
+    </div>
+    <button id="btn-help-close" class="cta">明白了！</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
