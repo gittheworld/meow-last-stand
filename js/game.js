@@ -623,14 +623,25 @@ export class Game {
     this._animateCat(dt);
     this._animateZombies(dt);
 
-    // ---- 相機 ----
+    // ---- 相機（順移修正：乾淨跟隨 + 平滑視角 + 衰減震動）----
     const camGoal = V.set(p.pos.x, 17.5 + p.level * 0.1, p.pos.z + 12.5);
-    this.camera.position.lerp(camGoal, 1 - Math.pow(0.002, dt));
-    this.shake = Math.max(0, this.shake - dt * 1.6);
-    const sh = this.shake;
-    this.camera.position.x += rand(-sh, sh) * 1.5;
-    this.camera.position.y += rand(-sh, sh) * 1.2;
-    this.camera.lookAt(p.pos.x + p.aim.x * 2, 0.5, p.pos.z + p.aim.z * 2);
+    if (!this.camFollow) this.camFollow = camGoal.clone();
+    // 跟隨步進上限 0.4：掉幀(dt 變大)時相機逐步追進，不再一次性彈跳
+    const follow = Math.min(0.4, 1 - Math.pow(0.0008, dt));
+    this.camFollow.lerp(camGoal, follow);
+    // 視角目標平滑：最近敵人切換時視角緩慢轉向，不再瞬間甩鏡
+    const lookGoal = V2.set(p.pos.x + p.aim.x * 2, 0.5, p.pos.z + p.aim.z * 2);
+    if (!this.camLook) this.camLook = lookGoal.clone();
+    this.camLook.lerp(lookGoal, Math.min(0.12, 1 - Math.pow(0.002, dt)));
+    // 震動：衰減正弦波（非每幀隨機硬跳），且叠加在乾淨跟隨位置之外不污染跟隨狀態
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    const sh = this.shake, tt = performance.now() / 1000;
+    this.camera.position.set(
+      this.camFollow.x + Math.sin(tt * 46) * sh * 0.6,
+      this.camFollow.y + Math.sin(tt * 39 + 1.3) * sh * 0.5,
+      this.camFollow.z + Math.sin(tt * 52 + 2.1) * sh * 0.4,
+    );
+    this.camera.lookAt(this.camLook);
     this.ringMesh.material.opacity = 0.25 + Math.sin(st.time * 2) * 0.1;
 
     // ---- 自動降畫質 ----
