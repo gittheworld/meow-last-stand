@@ -109,6 +109,28 @@ export const WEAPONS = {
       ['飛彈 +1・範圍爆炸', s => { s.count += 1; s.boom = 2.6; }],
     ],
   },
+  blade: {
+    id: 'blade', ico: '🌀', name: '貓爪旋刃', color: 0x5effc0, desc: '擲出回旋刃盤，去程回程都割傷殭屍。',
+    maxLv: 6, base: { dmg: 26, rate: 2.0, speed: 15, count: 1, radius: 0.9 },
+    perLv: [
+      ['傷害 +40%', s => s.dmg *= 1.4],
+      ['刃盤 +1', s => s.count += 1],
+      ['飛行與回收速度 +30%', s => s.speed *= 1.3],
+      ['傷害 +40%', s => s.dmg *= 1.4],
+      ['半徑 +50%・傷害 +30%', s => { s.radius *= 1.5; s.dmg *= 1.3; }],
+    ],
+  },
+  meteor: {
+    id: 'meteor', ico: '☄️', name: '貓砂隕石', color: 0xff8a3d, desc: '隕石轟炸殭屍最密集處，落地範圍爆炸。',
+    maxLv: 6, base: { dmg: 60, rate: 3.4, radius: 4.5, count: 1 },
+    perLv: [
+      ['傷害 +35%', s => s.dmg *= 1.35],
+      ['範圍 +25%', s => s.radius *= 1.25],
+      ['冷卻 -20%', s => s.rate *= 0.8],
+      ['同時 +1 顆', s => s.count += 1],
+      ['傷害 +50%', s => s.dmg *= 1.5],
+    ],
+  },
 };
 
 // ===== 被動技能 =====
@@ -125,6 +147,9 @@ export const PASSIVES = [
   { id: 'leech',   ico: '🩸', name: '舔毛回複', max: 4, desc: '造成伤害的 2% 轉為生命', apply: p => p.leech += 0.02 },
   { id: 'thorns',  ico: '📡', name: '靜電呼嚕', max: 4, desc: '每 4 秒放出電擊波（可疊加）', apply: p => p.thorns += 1 },
   { id: 'xpup',    ico: '⭐', name: '好學小貓', max: 4, desc: '經驗獲得 +18%', apply: p => p.xpGain *= 1.18 },
+  { id: 'meow',    ico: '📢', name: '怒喵音波', max: 4, desc: '每 6 秒以自身為中心放出音波，傷害並強擊退（可疊加）', apply: p => p.meow += 1 },
+  { id: 'burn',    ico: '🔥', name: '灼熱抓痕', max: 4, desc: '命中附加燃燒：3 秒內持續傷害（可疊加）', apply: p => p.burn += 1 },
+  { id: 'execute', ico: '⚔️', name: '致命咬喉', max: 4, desc: '血量過低的殭屍被你直接咬死（可疊加）', apply: p => p.execute += 1 },
 ];
 
 // 升級時各選項的權重
@@ -133,7 +158,7 @@ export function upgradeWeights(state) {
   for (const wid in WEAPONS) {
     const owned = state.weapons[wid];
     if (owned && owned.lv < WEAPONS[wid].maxLv) w.push({ type: 'weapon', id: wid, weight: 10 });
-    else if (!owned && Object.keys(state.weapons).length < 4 && state.level >= 3) w.push({ type: 'weapon', id: wid, weight: 6 });
+    else if (!owned && Object.keys(state.weapons).length < 6 && state.level >= 3) w.push({ type: 'weapon', id: wid, weight: 6 });
   }
   for (const p of PASSIVES) {
     const lv = state.passives[p.id] || 0;
