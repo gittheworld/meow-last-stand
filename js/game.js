@@ -375,7 +375,7 @@ export class Game {
       m.rotation.x = -Math.PI / 2; m.userData.ring = 1; this.fxGroup.add(m);
     }
     m.material.color.setHex(color);
-    m.userData.on = 1; m.userData.life = life; m.userData.maxR = maxR;
+    m.userData.on = 1; m.userData.life = life; m.userData.maxLife = life; m.userData.maxR = maxR;
     m.position.set(x, 0.08, z); m.scale.setScalar(0.5); m.visible = true;
   }
   _beam(a, b, color, width) {
@@ -541,7 +541,7 @@ export class Game {
       if (c.userData.ring && c.userData.on) {
         c.userData.life -= dt;
         if (c.userData.life <= 0) { c.visible = false; c.userData.on = 0; continue; }
-        const k = 1 - c.userData.life / 0.45;
+        const k = 1 - c.userData.life / (c.userData.maxLife || 0.45);
         c.scale.setScalar(0.5 + k * c.userData.maxR);
         c.material.opacity = 1 - k;
       }
